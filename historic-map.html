@@ -46,12 +46,70 @@
     .opacity { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
     .opacity input { flex: 1; }
     .opacity span { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+    .opacity button {
+      flex: none; width: 118px; padding: 5px 10px; border: 1px solid #ccc; border-radius: 6px;
+      background: #f6f6f6; font: 600 13px system-ui, sans-serif; cursor: pointer;
+    }
+    .opacity button:hover { background: #ececec; }
     .legend { font-size: 11px; color: #666; margin-top: 6px; }
     .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 10px; }
+
+    /* History panel */
+    #historyBtn {
+      position: absolute; top: 10px; right: 10px; z-index: 1000;
+      background: #fff; border: 0; border-radius: 8px; padding: 9px 14px;
+      font: 600 14px system-ui, sans-serif; cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0,0,0,.3);
+    }
+    #historyBtn:hover { background: #f3f3f3; }
+    #history {
+      position: absolute; top: 56px; right: 10px; bottom: 210px; z-index: 1000;
+      width: 340px; max-width: calc(100% - 20px); box-sizing: border-box;
+      background: #fff; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.3);
+      display: none; flex-direction: column; font-size: 14px;
+    }
+    #history.open { display: flex; }
+    #history header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 12px; border-bottom: 1px solid #eee; font-weight: 700;
+    }
+    #history header button { border: 0; background: none; font-size: 20px; cursor: pointer; color: #666; }
+    #historyStatus { padding: 10px 12px; color: #666; }
+    #historyList { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
+    #historyList li { display: flex; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f0f0f0; cursor: pointer; }
+    #historyList li:hover { background: #f7f7f7; }
+    #historyList .num {
+      flex: none; width: 22px; height: 22px; border-radius: 50%; background: #7a4b1e; color: #fff;
+      font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    }
+    #historyList img { flex: none; width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
+    #historyList .body { min-width: 0; }
+    #historyList .t { font-weight: 600; }
+    #historyList .d { font-size: 12px; color: #7a4b1e; margin: 1px 0 3px; }
+    #historyList .x { font-size: 13px; color: #333; line-height: 1.35; }
+    #historyList a { font-size: 12px; }
+    .history-pin {
+      width: 22px; height: 22px; border-radius: 50%; background: #7a4b1e; color: #fff;
+      border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5);
+      font: 700 12px/22px system-ui, sans-serif; text-align: center;
+    }
+    @media (max-width: 600px) {
+      #history { top: 56px; bottom: auto; max-height: 45%; }
+    }
   </style>
 </head>
 <body>
   <div id="map"></div>
+
+  <button id="historyBtn">📜 History of this area</button>
+  <section id="history" aria-live="polite">
+    <header>
+      <span>Nearby history <small style="font-weight:400;color:#888">from Wikipedia</small></span>
+      <button id="historyClose" aria-label="Close">&times;</button>
+    </header>
+    <div id="historyStatus"></div>
+    <ul id="historyList"></ul>
+  </section>
 
   <div class="panel">
     <div class="now">
@@ -70,13 +128,14 @@
       <label for="opacity">Opacity</label>
       <input id="opacity" type="range" min="0" max="100" value="70">
       <span id="opacityValue">70%</span>
+      <button id="opacityToggle" title="Flip between historic map only and modern map only (T)">Show modern</button>
     </div>
     <div class="legend">
       <i style="background:#6aa36f"></i>Scotland only
       <i style="background:#8aa4c8"></i>Great Britain
       <i style="background:#d4a03c"></i>Ireland
       <i style="background:#ddd"></i>Not available here
-      &nbsp;·&nbsp; ← → keys step through years
+      &nbsp;·&nbsp; ← → keys step through years, T toggles
     </div>
   </div>
 
@@ -277,10 +336,118 @@
       if (e.key === 'ArrowRight') step(1);
     });
 
-    slider.addEventListener('input', () => {
+    // Opacity toggle: flip fully between historic (100%) and modern (0%).
+    function applyOpacity() {
       $('opacityValue').textContent = slider.value + '%';
+      $('opacityToggle').textContent = slider.value >= 50 ? 'Show modern' : 'Show historic';
       if (current) current.eachLayer(l => l.setOpacity(slider.value / 100));
+    }
+    function toggleOpacity() {
+      slider.value = slider.value >= 50 ? 0 : 100;
+      applyOpacity();
+    }
+    $('opacityToggle').addEventListener('click', toggleOpacity);
+    document.addEventListener('keydown', e => {
+      if (e.target.tagName !== 'INPUT' && (e.key === 't' || e.key === 'T')) toggleOpacity();
     });
+
+    slider.addEventListener('input', () => {
+      applyOpacity();
+    });
+
+    // --- History of this area (Wikipedia) ------------------------------------
+    // Wikipedia's geosearch finds articles with coordinates near a point.
+    // Free, no key, and CORS-enabled with origin=*.
+    const HISTORY_WORDS = /\b(histor\w*|castle|abbey|priory|cathedral|church|chapel|kirk|monastery|ruin\w*|battle|siege|massacre|medieval|roman|fort\w*|tower|palace|manor|mansion|house|hall|listed|monument|memorial|museum|mill|railway|station|bridge|harbour|dock|lighthouse|founded|built|demolished|former|disused|centur(y|ies)|1[0-9]{3}s?)\b/gi;
+    const historyLayer = L.layerGroup().addTo(map);
+    const panel = $('history');
+
+    function historyScore(p) {
+      const text = `${p.description || ''} ${p.extract || ''}`;
+      return (text.match(HISTORY_WORDS) || []).length;
+    }
+
+    function distanceM(a, b) {
+      return map.distance([a.lat, a.lon], [b.lat, b.lng]);
+    }
+
+    async function loadHistory() {
+      const centre = map.getCenter();
+      // Search radius: roughly the visible area, capped at Wikipedia's 10 km limit.
+      const radius = Math.round(Math.min(10000, Math.max(100,
+        map.distance(map.getBounds().getNorthWest(), map.getBounds().getSouthEast()) / 2)));
+
+      panel.classList.add('open');
+      $('historyList').innerHTML = '';
+      historyLayer.clearLayers();
+      $('historyStatus').textContent = 'Looking up nearby history…';
+
+      const params = new URLSearchParams({
+        action: 'query', format: 'json', formatversion: '2', origin: '*',
+        generator: 'geosearch', ggscoord: `${centre.lat}|${centre.lng}`,
+        ggsradius: radius, ggslimit: '50',
+        prop: 'coordinates|pageimages|extracts|description',
+        exintro: '1', explaintext: '1', exsentences: '3', exlimit: '20',
+        piprop: 'thumbnail', pithumbsize: '120', colimit: '50'
+      });
+
+      let pages;
+      try {
+        const res = await fetch(`https://en.wikipedia.org/w/api.php?${params}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        pages = ((await res.json()).query?.pages || []).filter(p => p.coordinates);
+      } catch (err) {
+        $('historyStatus').textContent = `Couldn't reach Wikipedia (${err.message}). Try again in a moment.`;
+        return;
+      }
+
+      // Wikipedia returns intro text for at most 20 pages, so rank by history
+      // keywords first, then by distance, and keep the best 15.
+      pages.forEach(p => { p.score = historyScore(p); p.dist = distanceM(p.coordinates[0], centre); });
+      pages.sort((a, b) => (b.score > 0) - (a.score > 0) || b.score - a.score || a.dist - b.dist);
+      pages = pages.slice(0, 15);
+
+      if (!pages.length) {
+        $('historyStatus').textContent = 'No Wikipedia articles found here. Try zooming out or moving to a town.';
+        return;
+      }
+      $('historyStatus').textContent =
+        `${pages.length} places within ${radius >= 1000 ? (radius / 1000).toFixed(1) + ' km' : radius + ' m'} of the map centre:`;
+
+      pages.forEach((p, i) => {
+        const { lat, lon } = p.coordinates[0];
+        const url = `https://en.wikipedia.org/wiki/${encodeURIComponent(p.title.replace(/ /g, '_'))}`;
+
+        const marker = L.marker([lat, lon], {
+          icon: L.divIcon({ className: '', html: `<div class="history-pin">${i + 1}</div>`, iconSize: [22, 22], iconAnchor: [11, 11] }),
+          title: p.title
+        }).addTo(historyLayer);
+
+        // Build list items with textContent so Wikipedia text can't inject HTML.
+        const li = document.createElement('li');
+        const num = Object.assign(document.createElement('div'), { className: 'num', textContent: i + 1 });
+        li.appendChild(num);
+        if (p.thumbnail) li.appendChild(Object.assign(document.createElement('img'), { src: p.thumbnail.source, alt: '', loading: 'lazy' }));
+        const body = Object.assign(document.createElement('div'), { className: 'body' });
+        body.appendChild(Object.assign(document.createElement('div'), { className: 't', textContent: p.title }));
+        if (p.description) body.appendChild(Object.assign(document.createElement('div'), { className: 'd', textContent: p.description }));
+        if (p.extract) body.appendChild(Object.assign(document.createElement('div'), { className: 'x', textContent: p.extract }));
+        const link = Object.assign(document.createElement('a'), { href: url, target: '_blank', rel: 'noopener', textContent: 'Read on Wikipedia →' });
+        link.addEventListener('click', e => e.stopPropagation());
+        body.appendChild(link);
+        li.appendChild(body);
+        $('historyList').appendChild(li);
+
+        const popup = document.createElement('div');
+        popup.appendChild(Object.assign(document.createElement('strong'), { textContent: p.title }));
+        if (p.description) popup.appendChild(Object.assign(document.createElement('div'), { textContent: p.description }));
+        marker.bindPopup(popup);
+        li.addEventListener('click', () => { map.panTo([lat, lon]); marker.openPopup(); });
+      });
+    }
+
+    $('historyBtn').addEventListener('click', loadHistory);
+    $('historyClose').addEventListener('click', () => { panel.classList.remove('open'); historyLayer.clearLayers(); });
 
     show(chosen);     // start on the OS Six Inch 1st edition
     updateForView();  // then check what covers the starting view
