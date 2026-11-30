@@ -7,7 +7,7 @@ A single-page Leaflet map that overlays georeferenced historic maps from the
 
 - Pick a historic map by year on the timeline (or with the ← → keys)
 - As you pan or zoom, maps that don't cover the view are greyed out, and the overlay switches to the nearest-year map that does (and back to your pick when it covers the view again)
-- Fade the historic map in and out with the opacity slider, or flip fully between historic and modern with the toggle button (or the T key)
+- Fade the historic map in and out with the opacity slider, or flip fully between historic and modern with the toggle button (or the T key); ↑ ↓ keys change opacity by 10% (Shift for 1%)
 - Press "History of this area" to list nearby historic places from Wikipedia (free, no key), with numbered pins on the map
 - Click anywhere on the map to open that exact spot in Google Maps (map, satellite or Street View)
 - Choose the modern base map (top-left): OpenStreetMap, OSM Humanitarian, Topographic, CARTO Light/Dark/Voyager, or Esri satellite imagery

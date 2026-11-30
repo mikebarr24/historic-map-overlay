@@ -139,7 +139,7 @@
       <i style="background:#8aa4c8"></i>Great Britain
       <i style="background:#d4a03c"></i>Ireland
       <i style="background:#ddd"></i>Not available here
-      &nbsp;·&nbsp; ← → keys step through years, T toggles
+      &nbsp;·&nbsp; ← → years, ↑ ↓ opacity, T toggles
     </div>
   </div>
 
@@ -187,7 +187,9 @@
 
     const NLS_ATTR = 'Historic maps &copy; <a href="https://maps.nls.uk/">National Library of Scotland</a>';
 
-    const map = L.map('map').setView([54.3774, -5.6447], 15); // Salt Island, Strangford Lough
+    // Arrow keys are used for years (← →) and opacity (↑ ↓), so turn off
+    // Leaflet's arrow-key panning. +/- still zoom when the map has focus.
+    const map = L.map('map', { keyboardPanDelta: 0 }).setView([54.3774, -5.6447], 15); // Salt Island, Strangford Lough
 
     // Free modern base maps. All need attribution; none need a key.
     const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -376,8 +378,18 @@
       applyOpacity();
     }
     $('opacityToggle').addEventListener('click', toggleOpacity);
+    // ↑ / ↓ nudge opacity by 10% (Shift for 1%).
+    function nudgeOpacity(delta) {
+      slider.value = Math.max(0, Math.min(100, Number(slider.value) + delta));
+      applyOpacity();
+    }
     document.addEventListener('keydown', e => {
-      if (e.target.tagName !== 'INPUT' && (e.key === 't' || e.key === 'T')) toggleOpacity();
+      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 't' || e.key === 'T') toggleOpacity();
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault(); // don't scroll the page
+        nudgeOpacity((e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 1 : 10));
+      }
     });
 
     slider.addEventListener('input', () => {
