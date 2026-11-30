@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Historic Map Overlay</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    html, body { height: 100%; margin: 0; font-family: system-ui, sans-serif; }
+    #map { height: 100%; }
+
+    .panel {
+      position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%);
+      z-index: 1000; width: min(720px, calc(100% - 32px)); box-sizing: border-box;
+      background: #fff; padding: 12px 16px; border-radius: 10px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.3); font-size: 14px;
+    }
+    .now { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+    .now button {
+      flex: none; width: 34px; height: 34px; border-radius: 50%;
+      border: 1px solid #ccc; background: #f6f6f6; font-size: 16px; cursor: pointer;
+    }
+    .now button:disabled { opacity: .35; cursor: default; }
+    .now .info { flex: 1; min-width: 0; }
+    .year { font-size: 22px; font-weight: 700; line-height: 1.1; }
+    .title { color: #333; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tag {
+      display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 4px;
+      background: #e8eef7; color: #2a4a7a; margin-left: 6px; vertical-align: 2px;
+    }
+
+    .timeline { position: relative; height: 26px; margin: 4px 6px 2px; }
+    .timeline .axis { position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: #ccc; }
+    .timeline .dot {
+      position: absolute; top: 2px; width: 14px; height: 14px; margin-left: -7px;
+      border-radius: 50%; border: 2px solid #fff; background: #8aa4c8; cursor: pointer;
+      box-shadow: 0 0 0 1px #8aa4c8; padding: 0;
+    }
+    .timeline .dot.scot { background: #6aa36f; box-shadow: 0 0 0 1px #6aa36f; }
+    .timeline .dot.active { background: #c0392b; box-shadow: 0 0 0 2px #c0392b; transform: scale(1.25); z-index: 2; }
+    .timeline .label { position: absolute; top: 18px; font-size: 11px; color: #777; transform: translateX(-50%); }
+
+    .opacity { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+    .opacity input { flex: 1; }
+    .opacity span { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+    .legend { font-size: 11px; color: #666; margin-top: 6px; }
+    .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 10px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="panel">
+    <div class="now">
+      <button id="prev" aria-label="Earlier map">&#9664;</button>
+      <div class="info">
+        <div class="year" id="year"></div>
+        <div class="title" id="title"></div>
+      </div>
+      <button id="next" aria-label="Later map">&#9654;</button>
+    </div>
+
+    <div class="timeline" id="timeline"><div class="axis"></div></div>
+
+    <div class="opacity">
+      <label for="opacity">Opacity</label>
+      <input id="opacity" type="range" min="0" max="100" value="70">
+      <span id="opacityValue">70%</span>
+    </div>
+    <div class="legend">
+      <i style="background:#6aa36f"></i>Scotland only
+      <i style="background:#8aa4c8"></i>Great Britain
+      &nbsp;·&nbsp; Use ← → keys to step through years
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const S3 = 'https://mapseries-tilesets.s3.amazonaws.com';
+
+    // Free NLS georeferenced layers (no API key), in date order.
+    // Source: https://maps.nls.uk/guides/georeferencing/layers-list/
+    const maps = [
+      { start: 1747, years: '1747–1752', title: 'Roy Military Survey – Highlands',   area: 'Scotland', url: `${S3}/roy/highlands/{z}/{x}/{y}.png`, maxNativeZoom: 14 },
+      { start: 1752, years: '1752–1755', title: 'Roy Military Survey – Lowlands',    area: 'Scotland', url: `${S3}/roy/lowlands/{z}/{x}/{y}.png`, maxNativeZoom: 14 },
+      { start: 1807, years: '1807',      title: 'Aaron Arrowsmith, Scotland',        area: 'Scotland', url: `${S3}/mapdata3/123969245/{z}/{x}/{y}.png`, maxNativeZoom: 12 },
+      { start: 1843, years: '1843–1882', title: 'OS Six Inch, 1st edition',          area: 'Scotland', url: `${S3}/os/6inchfirst/{z}/{x}/{y}.png`, maxNativeZoom: 16 },
+      { start: 1857, years: '1857–1891', title: 'OS One Inch, 1st edition (colour)', area: 'Scotland', url: `${S3}/os/one-inch-first-bart38/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1897, years: '1897–1907', title: 'Bartholomew Half Inch',             area: 'Great Britain', url: `${S3}/bartholomew_great_britain/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1902, years: '1902–1923', title: 'OS One Inch, 3rd edition',          area: 'Scotland', url: `${S3}/1inch_3rd_col/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1908, years: '1908–1918', title: 'OS Half Inch (Hills)',              area: 'Scotland', url: `${S3}/half-inch-hills/{z}/{x}/{y}.png`, maxNativeZoom: 13 },
+      { start: 1921, years: '1921–1930', title: 'OS One Inch Popular',               area: 'Scotland', url: `${S3}/popular/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1925, years: '1920s–1940s', title: 'OS 1:1m to 1:63,360',             area: 'Great Britain', url: `${S3}/api/nls/{z}/{x}/{y}.jpg`, maxNativeZoom: 14 },
+      { start: 1940, years: '1940–1947', title: 'Bartholomew Half Inch',             area: 'Great Britain', url: `${S3}/bartholomew/great_britain_1940s/{z}/{x}/{y}.png`, maxNativeZoom: 14 },
+      { start: 1941, years: '1941',      title: 'GSGS 3906 War Office 1:25,000',     area: 'Scotland', url: `${S3}/gsgs3906/{z}/{x}/{y}.png`, maxNativeZoom: 16 },
+      { start: 1945, years: '1945–1948', title: 'OS One Inch, National Grid',        area: 'Scotland', url: `${S3}/os/1inch_pop_nat_grid/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1950, years: '1945–1965', title: 'OS 1:25,000 Outline',               area: 'Great Britain', url: `${S3}/os/25000_outline/{z}/{x}/{y}.png`, maxNativeZoom: 16 },
+    ];
+
+    const NLS_ATTR = 'Historic maps &copy; <a href="https://maps.nls.uk/">National Library of Scotland</a>';
+
+    const map = L.map('map').setView([55.9533, -3.1883], 13); // Edinburgh
+
+    // Free modern base map (OpenStreetMap)
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+
+    const $ = id => document.getElementById(id);
+    const slider = $('opacity');
+    let index = -1;
+    let current = null;
+
+    // Build the timeline: dots spaced by start year.
+    const minYear = maps[0].start, maxYear = maps[maps.length - 1].start;
+    const pos = y => ((y - minYear) / (maxYear - minYear)) * 100;
+    const timeline = $('timeline');
+    const dots = maps.map((m, i) => {
+      const b = document.createElement('button');
+      b.className = 'dot' + (m.area === 'Scotland' ? ' scot' : '');
+      b.style.left = pos(m.start) + '%';
+      b.title = `${m.years} – ${m.title} (${m.area})`;
+      b.addEventListener('click', () => select(i));
+      timeline.appendChild(b);
+      return b;
+    });
+    for (let y = 1750; y <= maxYear; y += 50) {
+      const l = document.createElement('div');
+      l.className = 'label';
+      l.style.left = pos(y) + '%';
+      l.textContent = y;
+      timeline.appendChild(l);
+    }
+
+    function select(i) {
+      i = Math.max(0, Math.min(maps.length - 1, i));
+      if (i === index) return;
+      index = i;
+      const m = maps[i];
+
+      const next = L.tileLayer(m.url, {
+        maxZoom: 19,
+        minNativeZoom: m.minNativeZoom,
+        maxNativeZoom: m.maxNativeZoom, // upscale tiles past their native zoom
+        opacity: slider.value / 100,
+        attribution: NLS_ATTR
+      }).addTo(map);
+      if (current) map.removeLayer(current);
+      current = next;
+
+      $('year').textContent = m.years;
+      $('title').innerHTML = `${m.title}<span class="tag">${m.area}</span>`;
+      dots.forEach((d, j) => d.classList.toggle('active', j === i));
+      $('prev').disabled = i === 0;
+      $('next').disabled = i === maps.length - 1;
+    }
+
+    $('prev').addEventListener('click', () => select(index - 1));
+    $('next').addEventListener('click', () => select(index + 1));
+    document.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowLeft') select(index - 1);
+      if (e.key === 'ArrowRight') select(index + 1);
+    });
+
+    slider.addEventListener('input', () => {
+      $('opacityValue').textContent = slider.value + '%';
+      if (current) current.setOpacity(slider.value / 100);
+    });
+
+    select(3); // start on the OS Six Inch 1st edition
+  </script>
+</body>
+</html>
