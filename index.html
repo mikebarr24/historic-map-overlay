@@ -43,7 +43,7 @@
     .notice { font-size: 12px; color: #a35a00; min-height: 16px; margin-top: 2px; }
     .timeline .label { position: absolute; top: 18px; font-size: 11px; color: #777; transform: translateX(-50%); }
 
-    .opacity { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+    .opacity { display: flex; align-items: center; gap: 10px; }
     .opacity input { flex: 1; }
     .opacity span { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
     .opacity button {
@@ -53,15 +53,32 @@
     .opacity button:hover { background: #ececec; }
     .legend { font-size: 11px; color: #666; margin-top: 6px; }
     .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 10px; }
-    .legend { margin: 8px 0 0; }
+    .legend { margin: 8px 0 10px; }
 
-    /* Collapsed: only the opacity row shows until the panel is hovered
-       (or tapped on touch screens, which adds .open). */
-    .panel:not(:hover):not(.open) .now,
-    .panel:not(:hover):not(.open) .timeline,
-    .panel:not(:hover):not(.open) .legend { display: none; }
-    .panel:not(:hover):not(.open) .opacity { margin-top: 0; }
-    .panel:not(:hover):not(.open) { padding-top: 12px; }
+    /* Slide-up: the year, timeline and legend live in .more, which is shown
+       while the panel is hovered (or tapped on touch screens: .open).
+       The grid row animates from 0fr to 1fr, so the panel grows upward from
+       the opacity row, and the content glides up and fades in as it opens. */
+    .more {
+      display: grid; grid-template-rows: 1fr;
+      transition: grid-template-rows .32s cubic-bezier(.2, .8, .2, 1);
+    }
+    .more-inner {
+      min-height: 0; overflow: hidden;
+      opacity: 1; transform: translateY(0);
+      transition: opacity .25s ease .06s, transform .32s cubic-bezier(.2, .8, .2, 1);
+    }
+    .panel:not(:hover):not(.open) .more {
+      grid-template-rows: 0fr;
+      transition: grid-template-rows .26s ease .12s; /* brief delay so a stray mouse-out doesn't snap it shut */
+    }
+    .panel:not(:hover):not(.open) .more-inner {
+      opacity: 0; transform: translateY(14px);
+      transition: opacity .15s ease .12s, transform .26s ease .12s;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .more, .more-inner { transition: none !important; }
+    }
 
     /* History panel */
     #historyBtn {
@@ -125,6 +142,7 @@
   </section>
 
   <div class="panel" id="controls">
+    <div class="more"><div class="more-inner">
     <div class="now">
       <button id="prev" aria-label="Earlier map">&#9664;</button>
       <div class="info">
@@ -144,6 +162,7 @@
       <i style="background:#ddd"></i>Not available here
       &nbsp;·&nbsp; ← → years, Q W opacity, T toggles
     </div>
+    </div></div><!-- /.more -->
 
     <!-- Kept last so it stays put when the rest of the panel expands above it. -->
     <div class="opacity">
