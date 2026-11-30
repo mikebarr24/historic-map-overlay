@@ -37,6 +37,7 @@
       box-shadow: 0 0 0 1px #8aa4c8; padding: 0;
     }
     .timeline .dot.scot { background: #6aa36f; box-shadow: 0 0 0 1px #6aa36f; }
+    .timeline .dot.ire { background: #d4a03c; box-shadow: 0 0 0 1px #d4a03c; }
     .timeline .dot.active { background: #c0392b; box-shadow: 0 0 0 2px #c0392b; transform: scale(1.25); z-index: 2; }
     .timeline .dot.unavailable { background: #ddd; box-shadow: 0 0 0 1px #bbb; cursor: default; }
     .notice { font-size: 12px; color: #a35a00; min-height: 16px; margin-top: 2px; }
@@ -73,6 +74,7 @@
     <div class="legend">
       <i style="background:#6aa36f"></i>Scotland only
       <i style="background:#8aa4c8"></i>Great Britain
+      <i style="background:#d4a03c"></i>Ireland
       <i style="background:#ddd"></i>Not available here
       &nbsp;·&nbsp; ← → keys step through years
     </div>
@@ -99,7 +101,26 @@
       { start: 1941, years: '1941',      title: 'GSGS 3906 War Office 1:25,000',     area: 'Scotland', url: `${S3}/gsgs3906/{z}/{x}/{y}.png`, maxNativeZoom: 16 },
       { start: 1945, years: '1945–1948', title: 'OS One Inch, National Grid',        area: 'Scotland', url: `${S3}/os/1inch_pop_nat_grid/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
       { start: 1950, years: '1945–1965', title: 'OS 1:25,000 Outline',               area: 'Great Britain', url: `${S3}/os/25000_outline/{z}/{x}/{y}.png`, maxNativeZoom: 16 },
-    ];
+
+      // Ireland. These URLs come from the NLS Georeferenced Maps viewer
+      // (maps.nls.uk/geo/explore), not the published layers list.
+      { start: 1833, years: '1830s–1840s', title: 'OS Six Inch, 1st edition',        area: 'N. Ireland', urls: niCounties(''), maxNativeZoom: 16 },
+      { start: 1838, years: '1838–1865', title: 'OS Six Inch, 1st revision',         area: 'N. Ireland', urls: niCounties('1'), maxNativeZoom: 16 },
+      { start: 1859, years: '1859–1895', title: 'OS One Inch (Hills)',               area: 'Ireland', url: `${S3}/os/ireland_1inch_1st_hills/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1860, years: '1860–1878', title: 'OS One Inch (Outline)',             area: 'Ireland', url: `${S3}/os/ireland_1inch_1st_outline/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1888, years: '1888–1915', title: 'OS Six Inch, 2nd edition',          area: 'N. Ireland', urls: niCounties('_2nd'), maxNativeZoom: 16 },
+      { start: 1898, years: '1898–1902', title: 'OS One Inch (Outline)',             area: 'Ireland', url: `${S3}/os/ireland_1inch_2nd_outline/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1940, years: '1940',      title: 'Bartholomew Quarter Inch',          area: 'Ireland', url: `${S3}/ireland/bartholomew/{z}/{x}/{y}.png`, maxNativeZoom: 12 },
+      { start: 1941, years: '1941–1943', title: 'GSGS One Inch (War Office)',        area: 'Ireland', url: `${S3}/ireland/gsgs4136/{z}/{x}/{y}.png`, maxNativeZoom: 14 },
+    ].sort((a, b) => a.start - b.start);
+
+    // OS six-inch maps of Ireland are published one tileset per county.
+    function niCounties(suffix) {
+      return ['antrim', 'armagh', 'down', 'fermanagh', 'londonderry', 'tyrone']
+        .map(c => `${S3}/os/${c}${suffix}/{z}/{x}/{y}.png`);
+    }
+    const urlsOf = m => m.urls || [m.url];
+    const AREA_CLASS = { 'Scotland': 'scot', 'Ireland': 'ire', 'N. Ireland': 'ire' };
 
     const NLS_ATTR = 'Historic maps &copy; <a href="https://maps.nls.uk/">National Library of Scotland</a>';
 
@@ -114,7 +135,9 @@
     const $ = id => document.getElementById(id);
     const slider = $('opacity');
     let index = -1;          // map currently shown (-1 = none)
-    let chosen = 3;          // map the user picked; we return to it whenever it covers the view
+    // Map the user picked; we return to it whenever it covers the view.
+    // Start on the Scottish OS Six Inch 1st edition (the page opens on Edinburgh).
+    let chosen = maps.findIndex(m => m.start === 1843);
     let current = null;
     let available = maps.map(() => true);
 
@@ -124,7 +147,7 @@
     const timeline = $('timeline');
     const dots = maps.map((m, i) => {
       const b = document.createElement('button');
-      b.className = 'dot' + (m.area === 'Scotland' ? ' scot' : '');
+      b.className = 'dot ' + (AREA_CLASS[m.area] || '');
       b.style.left = pos(m.start) + '%';
       b.title = `${m.years} – ${m.title} (${m.area})`;
       b.addEventListener('click', () => { if (available[i]) choose(i); });
@@ -144,14 +167,14 @@
     // under the centre of the view. Results are cached per tile.
     const probeCache = new Map();
 
-    function centreTileUrl(m) {
+    function centreTileUrls(m) {
       const z = Math.max(m.minNativeZoom || 0, Math.min(Math.round(map.getZoom()), m.maxNativeZoom));
       const c = map.getCenter();
       const n = 2 ** z;
       const lat = Math.max(-85, Math.min(85, c.lat)) * Math.PI / 180;
       const x = Math.floor(((c.lng + 180) / 360) * n);
       const y = Math.floor((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n);
-      return m.url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+      return urlsOf(m).map(u => u.replace('{z}', z).replace('{x}', x).replace('{y}', y));
     }
 
     function probe(url) {
@@ -169,7 +192,9 @@
     let checkId = 0;
     async function updateForView() {
       const id = ++checkId;
-      const results = await Promise.all(maps.map(m => probe(centreTileUrl(m))));
+      // A map covers the view if any of its tilesets has the centre tile.
+      const results = await Promise.all(maps.map(async m =>
+        (await Promise.all(centreTileUrls(m).map(probe))).some(Boolean)));
       if (id !== checkId) return; // a newer move has started; ignore stale results
       available = results;
       dots.forEach((d, j) => d.classList.toggle('unavailable', !available[j]));
@@ -227,13 +252,14 @@
       index = i;
       const m = maps[i];
 
-      const next = L.tileLayer(m.url, {
+      // One tile layer per tileset (several for county-based maps), grouped.
+      const next = L.layerGroup(urlsOf(m).map(url => L.tileLayer(url, {
         maxZoom: 19,
         minNativeZoom: m.minNativeZoom,
         maxNativeZoom: m.maxNativeZoom, // upscale tiles past their native zoom
         opacity: slider.value / 100,
         attribution: NLS_ATTR
-      }).addTo(map);
+      }))).addTo(map);
       if (current) map.removeLayer(current);
       current = next;
 
@@ -253,7 +279,7 @@
 
     slider.addEventListener('input', () => {
       $('opacityValue').textContent = slider.value + '%';
-      if (current) current.setOpacity(slider.value / 100);
+      if (current) current.eachLayer(l => l.setOpacity(slider.value / 100));
     });
 
     show(chosen);     // start on the OS Six Inch 1st edition

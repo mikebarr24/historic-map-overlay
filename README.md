@@ -8,5 +8,8 @@ A single-page Leaflet map that overlays georeferenced historic maps from the
 - Fade the historic map in and out with the opacity slider
 - No backend and no API key: open `historic-map.html` through any static web server
 
+Covers Scotland, Great Britain and Ireland (including six-inch county maps of Northern Ireland).
+
 Tile layers come from the NLS [georeferenced layers list](https://maps.nls.uk/guides/georeferencing/layers-list/)
+and, for Ireland, from the layer definitions of the [Georeferenced Maps viewer](https://maps.nls.uk/geo/explore/)
 (CC-BY, attribute the National Library of Scotland). Check the NLS copyright page before commercial use.
