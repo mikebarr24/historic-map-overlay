@@ -53,6 +53,15 @@
     .opacity button:hover { background: #ececec; }
     .legend { font-size: 11px; color: #666; margin-top: 6px; }
     .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin: 0 4px 0 10px; }
+    .legend { margin: 8px 0 0; }
+
+    /* Collapsed: only the opacity row shows until the panel is hovered
+       (or tapped on touch screens, which adds .open). */
+    .panel:not(:hover):not(.open) .now,
+    .panel:not(:hover):not(.open) .timeline,
+    .panel:not(:hover):not(.open) .legend { display: none; }
+    .panel:not(:hover):not(.open) .opacity { margin-top: 0; }
+    .panel:not(:hover):not(.open) { padding-top: 12px; }
 
     /* History panel */
     #historyBtn {
@@ -115,7 +124,7 @@
     <ul id="historyList"></ul>
   </section>
 
-  <div class="panel">
+  <div class="panel" id="controls">
     <div class="now">
       <button id="prev" aria-label="Earlier map">&#9664;</button>
       <div class="info">
@@ -128,18 +137,20 @@
 
     <div class="timeline" id="timeline"><div class="axis"></div></div>
 
-    <div class="opacity">
-      <label for="opacity">Opacity</label>
-      <input id="opacity" type="range" min="0" max="100" value="70">
-      <span id="opacityValue">70%</span>
-      <button id="opacityToggle" title="Flip between historic map only and modern map only (T)">Show modern</button>
-    </div>
     <div class="legend">
       <i style="background:#6aa36f"></i>Scotland only
       <i style="background:#8aa4c8"></i>Great Britain
       <i style="background:#d4a03c"></i>Ireland
       <i style="background:#ddd"></i>Not available here
       &nbsp;·&nbsp; ← → years, Q W opacity, T toggles
+    </div>
+
+    <!-- Kept last so it stays put when the rest of the panel expands above it. -->
+    <div class="opacity">
+      <label for="opacity">Opacity</label>
+      <input id="opacity" type="range" min="0" max="100" value="70">
+      <span id="opacityValue">70%</span>
+      <button id="opacityToggle" title="Flip between historic map only and modern map only (T)">Show modern</button>
     </div>
   </div>
 
@@ -378,6 +389,13 @@
       applyOpacity();
     }
     $('opacityToggle').addEventListener('click', toggleOpacity);
+    // Touch screens have no hover: a tap on the controls expands them, and a tap
+    // or drag on the map collapses them again.
+    $('controls').addEventListener('pointerdown', e => {
+      if (e.pointerType === 'touch') $('controls').classList.add('open');
+    });
+    map.on('click movestart', () => $('controls').classList.remove('open'));
+
     // Q / W nudge opacity down / up by 10% (Shift for 1%).
     function nudgeOpacity(delta) {
       slider.value = Math.max(0, Math.min(100, Number(slider.value) + delta));
