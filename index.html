@@ -308,7 +308,7 @@
 
     // ← → are used to step through years, so turn off Leaflet's arrow-key
     // panning. +/- still zoom when the map has focus.
-    const map = L.map('map', { keyboardPanDelta: 0 }).setView([54.3774, -5.6447], 15); // Salt Island, Strangford Lough
+    const map = L.map('map', { keyboardPanDelta: 0, doubleClickZoom: false }).setView([54.3774, -5.6447], 15); // Salt Island, Strangford Lough
     // The historic map gets its own pane: always above the base map (tilePane
     // is 200), and clippable as a whole for the E-key swipe.
     map.createPane('historic').style.zIndex = 250;
@@ -662,9 +662,10 @@
       });
     }
 
-    // --- Click the map: open this spot in Google Maps ------------------------
+    // --- Double-click the map: open this spot in Google Maps -----------------
+    // (Double-click zoom is turned off in the map options so this can use it.)
     // Uses Google's documented Maps URLs (no key needed).
-    map.on('click', e => {
+    map.on('dblclick', e => {
       const lat = e.latlng.lat.toFixed(6), lng = e.latlng.lng.toFixed(6);
       const zoom = Math.round(map.getZoom());
       const links = [
