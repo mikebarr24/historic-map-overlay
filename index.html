@@ -81,6 +81,41 @@
     }
 
     /* History panel */
+    /* E-key swipe divider */
+    #swipeDivider {
+      position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; z-index: 650;
+      background: #fff; box-shadow: 0 0 8px rgba(0,0,0,.55); pointer-events: none; display: none;
+    }
+
+    /* Place search */
+    #search { position: absolute; top: 10px; left: 56px; z-index: 1000; width: min(300px, calc(100% - 290px)); min-width: 180px; }
+    #searchInput {
+      width: 100%; box-sizing: border-box; padding: 9px 12px; border: 0; border-radius: 8px;
+      font: 14px system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.3); outline-offset: 2px;
+    }
+    #searchResults {
+      list-style: none; margin: 6px 0 0; padding: 0; background: #fff; border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,.3); overflow: hidden; font-size: 13px;
+    }
+    #searchResults:empty { display: none; }
+    #searchResults li { padding: 8px 12px; border-bottom: 1px solid #f0f0f0; cursor: pointer; }
+    #searchResults li:last-child { border-bottom: 0; }
+    #searchResults li:hover, #searchResults li:focus { background: #f3f6fb; outline: none; }
+    #searchResults li.muted { color: #777; cursor: default; background: none; }
+    #searchResults .name { font-weight: 600; }
+    #searchResults .where { color: #777; font-size: 12px; }
+    @media (max-width: 480px) {
+      .opacity { gap: 8px; }
+      .opacity label { display: none; }
+      .opacity span { width: 34px; }
+      .opacity button { width: auto; padding: 5px 8px; }
+    }
+    @media (max-width: 600px) {
+      #search { left: 56px; right: 10px; width: auto; }
+      #historyBtn { top: 56px !important; }
+      #history { top: 102px !important; }
+    }
+
     #historyBtn {
       position: absolute; top: 10px; right: 10px; z-index: 1000;
       background: #fff; border: 0; border-radius: 8px; padding: 9px 14px;
@@ -131,6 +166,11 @@
 <body>
   <div id="map"></div>
 
+  <form id="search" role="search" autocomplete="off">
+    <input id="searchInput" type="search" placeholder="Search a place in the UK or Ireland…" aria-label="Search for a place">
+    <ul id="searchResults"></ul>
+  </form>
+
   <button id="historyBtn">📜 History of this area</button>
   <section id="history" aria-live="polite">
     <header>
@@ -157,10 +197,10 @@
 
     <div class="legend">
       <i style="background:#6aa36f"></i>Scotland only
-      <i style="background:#8aa4c8"></i>Great Britain
+      <i style="background:#8aa4c8"></i>GB / England &amp; Wales
       <i style="background:#d4a03c"></i>Ireland
       <i style="background:#ddd"></i>Not available here
-      &nbsp;·&nbsp; ← → years, Q W opacity, T toggles
+      &nbsp;·&nbsp; ← → years, Q W opacity, T toggles, E swipes
     </div>
     </div></div><!-- /.more -->
 
@@ -179,6 +219,43 @@
 
     // Free NLS georeferenced layers (no API key), in date order.
     // Source: https://maps.nls.uk/guides/georeferencing/layers-list/
+    // Bounding boxes [west, south, east, north] of the 32 Irish counties' six-inch
+    // tilesets, from the NLS Georeferenced Maps viewer (maps.nls.uk/geo/explore).
+    const IRISH_COUNTIES = {
+      antrim: [-6.72, 54.45, -5.63, 55.32],
+      armagh: [-6.89, 54.03, -6.27, 54.56],
+      carlow: [-7.15, 52.44, -6.4, 52.97],
+      cavan: [-8.08, 53.75, -6.72, 54.33],
+      clare: [-9.98, 52.53, -8.37, 53.17],
+      cork: [-10.24, 51.4, -7.82, 52.39],
+      donegal: [-8.87, 54.41, -6.87, 55.4],
+      down: [-6.46, 54.05, -5.39, 54.69],
+      dublin: [-6.66, 53.14, -5.91, 53.67],
+      fermanagh: [-8.29, 54.09, -7.07, 54.62],
+      galway: [-10.29, 52.87, -7.93, 53.74],
+      kerry: [-10.62, 51.68, -9.04, 52.6],
+      kildare: [-7.17, 52.85, -6.42, 53.49],
+      kilkenny: [-7.79, 52.21, -6.9, 52.91],
+      kings: [-8.12, 52.84, -6.93, 53.42],
+      leitrim: [-8.46, 53.78, -7.54, 54.48],
+      limerick: [-9.43, 52.24, -8.11, 52.76],
+      londonderry: [-7.44, 54.62, -6.31, 55.21],
+      longford: [-8.09, 53.51, -7.33, 53.98],
+      louth: [-6.76, 53.68, -6.0, 54.15],
+      mayo: [-10.31, 53.47, -8.51, 54.39],
+      meath: [-7.35, 53.34, -6.15, 53.92],
+      monaghan: [-7.38, 53.88, -6.47, 54.46],
+      queens: [-7.78, 52.78, -6.9, 53.25],
+      roscommon: [-8.91, 53.25, -7.86, 54.13],
+      sligo: [-9.2, 53.89, -8.14, 54.48],
+      tipperary: [-8.49, 52.2, -7.32, 53.18],
+      tyrone: [-7.94, 54.29, -6.41, 54.98],
+      waterford: [-8.24, 51.9, -6.94, 52.36],
+      westmeath: [-7.99, 53.27, -6.94, 53.8],
+      wexford: [-7.03, 52.09, -6.15, 52.85],
+      wicklow: [-6.87, 52.68, -5.98, 53.26]
+    };
+
     const maps = [
       { start: 1747, years: '1747–1752', title: 'Roy Military Survey – Highlands',   area: 'Scotland', url: `${S3}/roy/highlands/{z}/{x}/{y}.png`, maxNativeZoom: 14 },
       { start: 1752, years: '1752–1755', title: 'Roy Military Survey – Lowlands',    area: 'Scotland', url: `${S3}/roy/lowlands/{z}/{x}/{y}.png`, maxNativeZoom: 14 },
@@ -197,22 +274,34 @@
 
       // Ireland. These URLs come from the NLS Georeferenced Maps viewer
       // (maps.nls.uk/geo/explore), not the published layers list.
-      { start: 1833, years: '1830s–1840s', title: 'OS Six Inch, 1st edition',        area: 'N. Ireland', urls: niCounties(''), maxNativeZoom: 16 },
-      { start: 1838, years: '1838–1865', title: 'OS Six Inch, 1st revision',         area: 'N. Ireland', urls: niCounties('1'), maxNativeZoom: 16 },
+      { start: 1833, years: '1830s–1840s', title: 'OS Six Inch, 1st edition',        area: 'Ireland', urls: irishCounties(''), maxNativeZoom: 16 },
+      { start: 1838, years: '1838–1865', title: 'OS Six Inch, 1st revision',         area: 'Ireland', urls: irishCounties('1'), maxNativeZoom: 16 },
       { start: 1859, years: '1859–1895', title: 'OS One Inch (Hills)',               area: 'Ireland', url: `${S3}/os/ireland_1inch_1st_hills/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
       { start: 1860, years: '1860–1878', title: 'OS One Inch (Outline)',             area: 'Ireland', url: `${S3}/os/ireland_1inch_1st_outline/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
-      { start: 1888, years: '1888–1915', title: 'OS Six Inch, 2nd edition',          area: 'N. Ireland', urls: niCounties('_2nd'), maxNativeZoom: 16 },
+      { start: 1888, years: '1888–1915', title: 'OS Six Inch, 2nd edition',          area: 'Ireland', urls: irishCounties('_2nd'), maxNativeZoom: 16 },
       { start: 1898, years: '1898–1902', title: 'OS One Inch (Outline)',             area: 'Ireland', url: `${S3}/os/ireland_1inch_2nd_outline/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
       { start: 1940, years: '1940',      title: 'Bartholomew Quarter Inch',          area: 'Ireland', url: `${S3}/ireland/bartholomew/{z}/{x}/{y}.png`, maxNativeZoom: 12 },
       { start: 1941, years: '1941–1943', title: 'GSGS One Inch (War Office)',        area: 'Ireland', url: `${S3}/ireland/gsgs4136/{z}/{x}/{y}.png`, maxNativeZoom: 14 },
+
+      // England & Wales and more Great Britain maps, also from the NLS viewer.
+      { start: 1885, years: '1885–1900', title: 'OS One Inch, Outline',              area: 'Great Britain', url: `${S3}/1inch_2nd_ed/{z}/{x}/{y}.png`, maxNativeZoom: 16 },
+      { start: 1897, years: '1897–1906', title: 'OS One Inch, Revised (colour)',     area: 'England & Wales', url: `${S3}/os/1inch_revised/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1906, years: '1906–1917', title: 'OS One Inch, 3rd edition (colour)', area: 'England & Wales', url: `${S3}/1inch_3rd_col_eng/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1919, years: '1919–1926', title: 'OS One Inch Popular',               area: 'England & Wales', url: `${S3}/os/popular-england/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1920, years: '1919–1926', title: 'Bartholomew Half Inch',             area: 'England & Wales', url: `${S3}/bartholomew_england_wales_1920s/{z}/{x}/{y}.png`, maxNativeZoom: 15 },
+      { start: 1934, years: '1934–1937', title: 'OS Quarter Inch, 4th edition',      area: 'Great Britain', url: `${S3}/os/quarter-inch-fourth/{z}/{x}/{y}.png`, maxNativeZoom: 12 },
+      { start: 1946, years: '1945–1947', title: 'OS One Inch New Popular',           area: 'England & Wales', url: `${S3}/os/newpopular/{z}/{x}/{y}.png`, maxNativeZoom: 16 },
+      { start: 1974, years: '1974',      title: 'OS 1:50,000, 1st series',           area: 'England & Wales', url: 'https://geo.nls.uk/mapdata3/os/50000_1974/{z}/{x}/{y}.png', maxNativeZoom: 16 },
     ].sort((a, b) => a.start - b.start);
 
-    // OS six-inch maps of Ireland are published one tileset per county.
-    function niCounties(suffix) {
-      return ['antrim', 'armagh', 'down', 'fermanagh', 'londonderry', 'tyrone']
-        .map(c => `${S3}/os/${c}${suffix}/{z}/{x}/{y}.png`);
+    // OS six-inch maps of Ireland are published one tileset per county. Each
+    // gets its bounding box, so Leaflet only requests tiles inside that county.
+    function irishCounties(suffix) {
+      return Object.entries(IRISH_COUNTIES).map(([c, bounds]) => ({ url: `${S3}/os/${c}${suffix}/{z}/{x}/{y}.png`, bounds }));
     }
-    const urlsOf = m => m.urls || [m.url];
+    // Every map as a list of { url, bounds? } tilesets.
+    const tilesetsOf = m => (m.urls || [m.url]).map(t => typeof t === 'string' ? { url: t } : t);
+    const inBounds = (b, c) => !b || (c.lng >= b[0] && c.lat >= b[1] && c.lng <= b[2] && c.lat <= b[3]);
     const AREA_CLASS = { 'Scotland': 'scot', 'Ireland': 'ire', 'N. Ireland': 'ire' };
 
     const NLS_ATTR = 'Historic maps &copy; <a href="https://maps.nls.uk/">National Library of Scotland</a>';
@@ -220,6 +309,9 @@
     // ← → are used to step through years, so turn off Leaflet's arrow-key
     // panning. +/- still zoom when the map has focus.
     const map = L.map('map', { keyboardPanDelta: 0 }).setView([54.3774, -5.6447], 15); // Salt Island, Strangford Lough
+    // The historic map gets its own pane: always above the base map (tilePane
+    // is 200), and clippable as a whole for the E-key swipe.
+    map.createPane('historic').style.zIndex = 250;
 
     // Free modern base maps. All need attribution; none need a key.
     const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -293,7 +385,9 @@
       const lat = Math.max(-85, Math.min(85, c.lat)) * Math.PI / 180;
       const x = Math.floor(((c.lng + 180) / 360) * n);
       const y = Math.floor((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n);
-      return urlsOf(m).map(u => u.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+      // Only ask tilesets whose bounds contain the centre (e.g. just County Down).
+      return tilesetsOf(m).filter(t => inBounds(t.bounds, c))
+        .map(t => t.url.replace('{z}', z).replace('{x}', x).replace('{y}', y));
     }
 
     function probe(url) {
@@ -371,13 +465,15 @@
       index = i;
       const m = maps[i];
 
-      // One tile layer per tileset (several for county-based maps), grouped.
-      const next = L.layerGroup(urlsOf(m).map(url => L.tileLayer(url, {
+      // One tile layer per tileset (one per county for the Irish six-inch maps),
+      // grouped. Bounds stop Leaflet requesting tiles outside each county.
+      const next = L.layerGroup(tilesetsOf(m).map(t => L.tileLayer(t.url, {
+        pane: 'historic',  // own pane, above the base map, clipped by the swipe
+        bounds: t.bounds && L.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]),
         maxZoom: 19,
         minNativeZoom: m.minNativeZoom,
         maxNativeZoom: m.maxNativeZoom, // upscale tiles past their native zoom
         opacity: slider.value / 100,
-        zIndex: 10, // above the base map
         attribution: NLS_ATTR
       }))).addTo(map);
       if (current) map.removeLayer(current);
@@ -425,7 +521,51 @@
       const key = e.key.toLowerCase();
       if (key === 't') toggleOpacity();
       if (key === 'q' || key === 'w') nudgeOpacity((key === 'w' ? 1 : -1) * (e.shiftKey ? 1 : 10));
+      if (key === 'e' && !e.repeat) swipeToggle();
     });
+
+    // --- E: one-second swipe between historic and modern --------------------
+    // A divider sweeps across the screen. The first press wipes the historic
+    // map away left → right, revealing the modern map; the next press wipes it
+    // back right → left. Pressing E mid-swipe reverses it from where it is.
+    const historicPane = map.getPane('historic');
+    const divider = Object.assign(document.createElement('div'), { id: 'swipeDivider' });
+    map.getContainer().appendChild(divider);
+    let swipe = 0;        // 0 = historic map fully shown, 1 = fully wiped away
+    let swipeTarget = 0;
+    let swipeFrame = null;
+
+    function applySwipe() {
+      const size = map.getSize();
+      const x = swipe * size.x; // historic map shows from x to the right edge
+      if (swipe <= 0) {
+        historicPane.style.clip = '';
+      } else {
+        // The pane is positioned in Leaflet "layer" coordinates, so convert the
+        // screen rectangle before clipping (this keeps it right while panning).
+        const nw = map.containerPointToLayerPoint([0, 0]);
+        const se = map.containerPointToLayerPoint(size);
+        historicPane.style.clip = `rect(${nw.y}px, ${se.x}px, ${se.y}px, ${nw.x + x}px)`;
+      }
+      divider.style.display = swipe > 0 && swipe < 1 ? 'block' : 'none';
+      divider.style.left = `${x}px`;
+    }
+
+    function swipeToggle() {
+      swipeTarget = swipeTarget ? 0 : 1;
+      const from = swipe, to = swipeTarget;
+      const duration = 1000 * Math.abs(to - from); // a full swipe takes 1 s
+      const ease = t => t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+      const t0 = performance.now();
+      cancelAnimationFrame(swipeFrame);
+      (function frame(now) {
+        const t = duration ? Math.min(1, (now - t0) / duration) : 1;
+        swipe = from + (to - from) * ease(t);
+        applySwipe();
+        if (t < 1) swipeFrame = requestAnimationFrame(frame);
+      })(t0);
+    }
+    map.on('move zoomend resize', () => { if (swipe > 0) applySwipe(); });
 
     slider.addEventListener('input', () => {
       applyOpacity();
@@ -538,6 +678,62 @@
         </div>`;
       L.popup().setLatLng(e.latlng).setContent(html).openOn(map);
     });
+
+    // --- Place search (OpenStreetMap Nominatim) ------------------------------
+    // Free and keyless. Its usage policy allows at most one request per second
+    // and no search-as-you-type, so this searches only when Enter is pressed.
+    const searchList = $('searchResults');
+    let lastSearchAt = 0;
+
+    function goTo(place) {
+      const [s, n, w, e] = place.boundingbox.map(Number);
+      map.flyToBounds([[s, w], [n, e]], { maxZoom: 15, duration: 1.2 });
+      searchList.innerHTML = '';
+      $('searchInput').blur();
+    }
+
+    function searchMessage(text) {
+      searchList.innerHTML = '';
+      searchList.appendChild(Object.assign(document.createElement('li'), { className: 'muted', textContent: text }));
+    }
+
+    $('search').addEventListener('submit', async e => {
+      e.preventDefault();
+      const q = $('searchInput').value.trim();
+      if (!q) return;
+      const wait = 1000 - (Date.now() - lastSearchAt);
+      if (wait > 0) await new Promise(r => setTimeout(r, wait));
+      lastSearchAt = Date.now();
+      searchMessage('Searching…');
+
+      let places;
+      try {
+        const params = new URLSearchParams({ q, format: 'jsonv2', limit: '6', countrycodes: 'gb,ie', 'accept-language': 'en' });
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        places = await res.json();
+      } catch (err) {
+        searchMessage(`Search failed (${err.message}). Try again in a moment.`);
+        return;
+      }
+      if (!places.length) { searchMessage(`No places found for “${q}”.`); return; }
+      if (places.length === 1) { goTo(places[0]); return; }
+
+      searchList.innerHTML = '';
+      places.forEach(p => {
+        const [name, ...rest] = p.display_name.split(', ');
+        const li = Object.assign(document.createElement('li'), { tabIndex: 0 });
+        li.appendChild(Object.assign(document.createElement('div'), { className: 'name', textContent: name }));
+        li.appendChild(Object.assign(document.createElement('div'), { className: 'where', textContent: rest.slice(0, 3).join(', ') }));
+        li.addEventListener('click', () => goTo(p));
+        li.addEventListener('keydown', ev => { if (ev.key === 'Enter') goTo(p); });
+        searchList.appendChild(li);
+      });
+    });
+    $('searchInput').addEventListener('keydown', e => {
+      if (e.key === 'Escape') { searchList.innerHTML = ''; e.target.blur(); }
+    });
+    map.on('click movestart', () => { searchList.innerHTML = ''; });
 
     $('historyBtn').addEventListener('click', loadHistory);
     $('historyClose').addEventListener('click', () => { panel.classList.remove('open'); historyLayer.clearLayers(); });
