@@ -187,7 +187,7 @@
 
     const NLS_ATTR = 'Historic maps &copy; <a href="https://maps.nls.uk/">National Library of Scotland</a>';
 
-    const map = L.map('map').setView([55.9533, -3.1883], 13); // Edinburgh
+    const map = L.map('map').setView([54.3774, -5.6447], 15); // Salt Island, Strangford Lough
 
     // Free modern base maps. All need attribution; none need a key.
     const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
@@ -223,8 +223,8 @@
     const slider = $('opacity');
     let index = -1;          // map currently shown (-1 = none)
     // Map the user picked; we return to it whenever it covers the view.
-    // Start on the Scottish OS Six Inch 1st edition (the page opens on Edinburgh).
-    let chosen = maps.findIndex(m => m.start === 1843);
+    // Start on the Northern Ireland OS Six Inch 1st edition (the page opens on Salt Island).
+    let chosen = maps.findIndex(m => m.start === 1833);
     let current = null;
     let available = maps.map(() => true);
 
@@ -495,7 +495,7 @@
     $('historyBtn').addEventListener('click', loadHistory);
     $('historyClose').addEventListener('click', () => { panel.classList.remove('open'); historyLayer.clearLayers(); });
 
-    show(chosen);     // start on the OS Six Inch 1st edition
+    show(chosen);     // start on the NI OS Six Inch 1st edition
     updateForView();  // then check what covers the starting view
   </script>
 </body>
