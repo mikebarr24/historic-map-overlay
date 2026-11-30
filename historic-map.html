@@ -38,6 +38,8 @@
     }
     .timeline .dot.scot { background: #6aa36f; box-shadow: 0 0 0 1px #6aa36f; }
     .timeline .dot.active { background: #c0392b; box-shadow: 0 0 0 2px #c0392b; transform: scale(1.25); z-index: 2; }
+    .timeline .dot.unavailable { background: #ddd; box-shadow: 0 0 0 1px #bbb; cursor: default; }
+    .notice { font-size: 12px; color: #a35a00; min-height: 16px; margin-top: 2px; }
     .timeline .label { position: absolute; top: 18px; font-size: 11px; color: #777; transform: translateX(-50%); }
 
     .opacity { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -56,6 +58,7 @@
       <div class="info">
         <div class="year" id="year"></div>
         <div class="title" id="title"></div>
+        <div class="notice" id="notice"></div>
       </div>
       <button id="next" aria-label="Later map">&#9654;</button>
     </div>
@@ -70,7 +73,8 @@
     <div class="legend">
       <i style="background:#6aa36f"></i>Scotland only
       <i style="background:#8aa4c8"></i>Great Britain
-      &nbsp;·&nbsp; Use ← → keys to step through years
+      <i style="background:#ddd"></i>Not available here
+      &nbsp;·&nbsp; ← → keys step through years
     </div>
   </div>
 
@@ -109,8 +113,10 @@
 
     const $ = id => document.getElementById(id);
     const slider = $('opacity');
-    let index = -1;
+    let index = -1;          // map currently shown (-1 = none)
+    let chosen = 3;          // map the user picked; we return to it whenever it covers the view
     let current = null;
+    let available = maps.map(() => true);
 
     // Build the timeline: dots spaced by start year.
     const minYear = maps[0].start, maxYear = maps[maps.length - 1].start;
@@ -121,7 +127,7 @@
       b.className = 'dot' + (m.area === 'Scotland' ? ' scot' : '');
       b.style.left = pos(m.start) + '%';
       b.title = `${m.years} – ${m.title} (${m.area})`;
-      b.addEventListener('click', () => select(i));
+      b.addEventListener('click', () => { if (available[i]) choose(i); });
       timeline.appendChild(b);
       return b;
     });
@@ -133,9 +139,91 @@
       timeline.appendChild(l);
     }
 
-    function select(i) {
-      i = Math.max(0, Math.min(maps.length - 1, i));
-      if (i === index) return;
+    // --- Coverage detection -------------------------------------------------
+    // NLS returns 404 for tiles outside a map's coverage, so we probe the tile
+    // under the centre of the view. Results are cached per tile.
+    const probeCache = new Map();
+
+    function centreTileUrl(m) {
+      const z = Math.max(m.minNativeZoom || 0, Math.min(Math.round(map.getZoom()), m.maxNativeZoom));
+      const c = map.getCenter();
+      const n = 2 ** z;
+      const lat = Math.max(-85, Math.min(85, c.lat)) * Math.PI / 180;
+      const x = Math.floor(((c.lng + 180) / 360) * n);
+      const y = Math.floor((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n);
+      return m.url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+    }
+
+    function probe(url) {
+      if (!probeCache.has(url)) {
+        probeCache.set(url, new Promise(resolve => {
+          const img = new Image();
+          img.onload = () => resolve(true);
+          img.onerror = () => resolve(false);
+          img.src = url;
+        }));
+      }
+      return probeCache.get(url);
+    }
+
+    let checkId = 0;
+    async function updateForView() {
+      const id = ++checkId;
+      const results = await Promise.all(maps.map(m => probe(centreTileUrl(m))));
+      if (id !== checkId) return; // a newer move has started; ignore stale results
+      available = results;
+      dots.forEach((d, j) => d.classList.toggle('unavailable', !available[j]));
+
+      if (available[chosen]) {
+        show(chosen);
+        return;
+      }
+      // Pick the available map closest in year to the user's choice.
+      const target = maps[chosen].start;
+      let best = -1;
+      maps.forEach((m, j) => {
+        if (available[j] && (best < 0 || Math.abs(m.start - target) < Math.abs(maps[best].start - target))) best = j;
+      });
+      show(best, best >= 0
+        ? `${maps[chosen].years} ${maps[chosen].title} doesn't cover this area`
+        : 'No historic map covers this area');
+    }
+
+    let moveTimer;
+    map.on('moveend', () => { clearTimeout(moveTimer); moveTimer = setTimeout(updateForView, 150); });
+
+    // --- Selection ------------------------------------------------------------
+    // User picks a map (timeline, buttons, keys).
+    function choose(i) {
+      chosen = i;
+      show(i);
+    }
+
+    // Step to the next/previous map that covers the current view.
+    function step(dir) {
+      for (let j = index + dir; j >= 0 && j < maps.length; j += dir) {
+        if (available[j]) return choose(j);
+      }
+    }
+
+    function updateButtons() {
+      $('prev').disabled = !available.slice(0, Math.max(index, 0)).some(Boolean);
+      $('next').disabled = !available.slice(index + 1).some(Boolean);
+    }
+
+    function show(i, notice = '') {
+      $('notice').textContent = notice;
+      if (i < 0) {
+        if (current) map.removeLayer(current);
+        current = null;
+        index = -1;
+        $('year').textContent = '—';
+        $('title').textContent = '';
+        dots.forEach(d => d.classList.remove('active'));
+        updateButtons();
+        return;
+      }
+      if (i === index) { updateButtons(); return; }
       index = i;
       const m = maps[i];
 
@@ -152,16 +240,15 @@
       $('year').textContent = m.years;
       $('title').innerHTML = `${m.title}<span class="tag">${m.area}</span>`;
       dots.forEach((d, j) => d.classList.toggle('active', j === i));
-      $('prev').disabled = i === 0;
-      $('next').disabled = i === maps.length - 1;
+      updateButtons();
     }
 
-    $('prev').addEventListener('click', () => select(index - 1));
-    $('next').addEventListener('click', () => select(index + 1));
+    $('prev').addEventListener('click', () => step(-1));
+    $('next').addEventListener('click', () => step(1));
     document.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT') return;
-      if (e.key === 'ArrowLeft') select(index - 1);
-      if (e.key === 'ArrowRight') select(index + 1);
+      if (e.key === 'ArrowLeft') step(-1);
+      if (e.key === 'ArrowRight') step(1);
     });
 
     slider.addEventListener('input', () => {
@@ -169,7 +256,8 @@
       if (current) current.setOpacity(slider.value / 100);
     });
 
-    select(3); // start on the OS Six Inch 1st edition
+    show(chosen);     // start on the OS Six Inch 1st edition
+    updateForView();  // then check what covers the starting view
   </script>
 </body>
 </html>

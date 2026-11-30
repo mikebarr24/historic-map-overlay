@@ -4,6 +4,7 @@ A single-page Leaflet map that overlays georeferenced historic maps from the
 [National Library of Scotland](https://maps.nls.uk/) on an OpenStreetMap base map.
 
 - Pick a historic map by year on the timeline (or with the ← → keys)
+- As you pan or zoom, maps that don't cover the view are greyed out, and the overlay switches to the nearest-year map that does (and back to your pick when it covers the view again)
 - Fade the historic map in and out with the opacity slider
 - No backend and no API key: open `historic-map.html` through any static web server
 
