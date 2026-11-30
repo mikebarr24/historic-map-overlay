@@ -93,6 +93,10 @@
       border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5);
       font: 700 12px/22px system-ui, sans-serif; text-align: center;
     }
+    .gmaps { display: flex; flex-direction: column; gap: 6px; min-width: 170px; }
+    .gmaps .coords { font-size: 12px; color: #666; font-variant-numeric: tabular-nums; }
+    .gmaps a { font-weight: 600; text-decoration: none; }
+    .gmaps a:hover { text-decoration: underline; }
     @media (max-width: 600px) {
       #history { top: 56px; bottom: auto; max-height: 45%; }
     }
@@ -470,6 +474,23 @@
         li.addEventListener('click', () => { map.panTo([lat, lon]); marker.openPopup(); });
       });
     }
+
+    // --- Click the map: open this spot in Google Maps ------------------------
+    // Uses Google's documented Maps URLs (no key needed).
+    map.on('click', e => {
+      const lat = e.latlng.lat.toFixed(6), lng = e.latlng.lng.toFixed(6);
+      const zoom = Math.round(map.getZoom());
+      const links = [
+        ['Open in Google Maps', `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`],
+        ['Satellite view', `https://www.google.com/maps/@?api=1&map_action=map&center=${lat},${lng}&zoom=${zoom}&basemap=satellite`],
+        ['Street View', `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}`],
+      ];
+      const html = `<div class="gmaps">
+          <div class="coords">${lat}, ${lng}</div>
+          ${links.map(([label, url]) => `<a href="${url}" target="_blank" rel="noopener">${label} ↗</a>`).join('')}
+        </div>`;
+      L.popup().setLatLng(e.latlng).setContent(html).openOn(map);
+    });
 
     $('historyBtn').addEventListener('click', loadHistory);
     $('historyClose').addEventListener('click', () => { panel.classList.remove('open'); historyLayer.clearLayers(); });

@@ -1,5 +1,7 @@
 # Historic Map Overlay
 
+**Live site:** https://mikebarr24.github.io/historic-map-overlay/
+
 A single-page Leaflet map that overlays georeferenced historic maps from the
 [National Library of Scotland](https://maps.nls.uk/) on an OpenStreetMap base map.
 
@@ -7,6 +9,7 @@ A single-page Leaflet map that overlays georeferenced historic maps from the
 - As you pan or zoom, maps that don't cover the view are greyed out, and the overlay switches to the nearest-year map that does (and back to your pick when it covers the view again)
 - Fade the historic map in and out with the opacity slider, or flip fully between historic and modern with the toggle button (or the T key)
 - Press "History of this area" to list nearby historic places from Wikipedia (free, no key), with numbered pins on the map
+- Click anywhere on the map to open that exact spot in Google Maps (map, satellite or Street View)
 - Choose the modern base map (top-left): OpenStreetMap, OSM Humanitarian, Topographic, CARTO Light/Dark/Voyager, or Esri satellite imagery
 - No backend and no API key: open `index.html` through any static web server
 
