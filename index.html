@@ -140,6 +140,7 @@
       <i style="background:#d4a03c"></i>Ireland
       <i style="background:#ddd"></i>Not available here
       &nbsp;·&nbsp; ← → keys step through years, T toggles
+      &nbsp;·&nbsp; <a id="feedbackLink" href="https://github.com/mikebarr24/historic-map-overlay/issues/new" target="_blank" rel="noopener">💬 Feedback</a>
     </div>
   </div>
 
@@ -491,6 +492,33 @@
         </div>`;
       L.popup().setLatLng(e.latlng).setContent(html).openOn(map);
     });
+
+    // --- Feedback: open a pre-filled GitHub issue ----------------------------
+    // No token involved: GitHub's own "new issue" form opens with the title and
+    // body filled in, and the person submits it from their GitHub account.
+    const ISSUES_URL = 'https://github.com/mikebarr24/historic-map-overlay/issues/new';
+    function feedbackUrl() {
+      const c = map.getCenter();
+      const lat = c.lat.toFixed(5), lng = c.lng.toFixed(5), zoom = Math.round(map.getZoom());
+      const m = maps[index];
+      const base = Object.keys(baseMaps).find(k => map.hasLayer(baseMaps[k])) || 'unknown';
+      const body = [
+        '**Your feedback:**',
+        '',
+        '',
+        '',
+        '---',
+        '_Map state when this was opened (filled in automatically):_',
+        `- Location: ${lat}, ${lng} at zoom ${zoom} ([Google Maps](https://www.google.com/maps/search/?api=1&query=${lat},${lng}))`,
+        `- Historic map: ${m ? `${m.years} ${m.title} (${m.area})` : 'none covering this area'}`,
+        `- Base map: ${base}`,
+        `- Opacity: ${slider.value}%`,
+      ].join('\n');
+      return `${ISSUES_URL}?${new URLSearchParams({ title: 'Feedback: ', body })}`;
+    }
+    // Update the link just before it's followed, so it reflects the current view.
+    ['mousedown', 'focus', 'touchstart'].forEach(ev =>
+      $('feedbackLink').addEventListener(ev, e => { e.currentTarget.href = feedbackUrl(); }));
 
     $('historyBtn').addEventListener('click', loadHistory);
     $('historyClose').addEventListener('click', () => { panel.classList.remove('open'); historyLayer.clearLayers(); });
