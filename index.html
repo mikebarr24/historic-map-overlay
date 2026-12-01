@@ -88,7 +88,7 @@
     }
 
     /* Place search */
-    #search { position: absolute; top: 10px; left: 56px; z-index: 1000; width: min(300px, calc(100% - 290px)); min-width: 180px; }
+    #search { position: absolute; top: 10px; left: 56px; z-index: 1000; width: min(300px, calc(100% - 480px)); min-width: 180px; }
     #searchInput {
       width: 100%; box-sizing: border-box; padding: 9px 12px; border: 0; border-radius: 8px;
       font: 14px system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.3); outline-offset: 2px;
@@ -110,19 +110,42 @@
       .opacity span { width: 34px; }
       .opacity button { width: auto; padding: 5px 8px; }
     }
-    @media (max-width: 600px) {
+    @media (max-width: 760px) {
       #search { left: 56px; right: 10px; width: auto; }
-      #historyBtn { top: 56px !important; }
+      #tools { top: 56px !important; }
       #history { top: 102px !important; }
     }
+    #tools .short { display: none; }
+    @media (max-width: 480px) {
+      #tools .long { display: none; }
+      #tools .short { display: inline; }
+      #tools button { padding: 8px 11px; }
+    }
 
-    #historyBtn {
-      position: absolute; top: 10px; right: 10px; z-index: 1000;
+    #tools { position: absolute; top: 10px; right: 10px; z-index: 1000; display: flex; gap: 8px; }
+    #tools button {
       background: #fff; border: 0; border-radius: 8px; padding: 9px 14px;
-      font: 600 14px system-ui, sans-serif; cursor: pointer;
+      font: 600 14px system-ui, sans-serif; cursor: pointer; white-space: nowrap;
       box-shadow: 0 2px 8px rgba(0,0,0,.3);
     }
-    #historyBtn:hover { background: #f3f3f3; }
+    #tools button:hover { background: #f3f3f3; }
+    #sitesBtn[aria-pressed="true"] { background: #3b2a18; color: #fff; }
+    #sitesBtn[aria-pressed="true"]:hover { background: #4d3820; }
+    #sitesCount { font-weight: 400; opacity: .8; font-size: 12px; }
+    #sitesCount:not(:empty)::before { content: " · "; }
+
+    /* Historic sites: colour per category, used by the legend and popups. */
+    .sites-legend[hidden] { display: none; }
+    .sites-legend { margin-top: -4px; }
+    .sites-legend span { white-space: nowrap; }
+    .site-pop { min-width: 190px; max-width: 260px; font-size: 13px; line-height: 1.35; }
+    .site-pop .t { font-weight: 700; font-size: 14px; }
+    .site-pop .k { color: #7a4b1e; margin: 1px 0 4px; }
+    .site-pop .m { color: #444; }
+    .site-pop .n { margin-top: 4px; color: #333; }
+    .site-pop .src { margin-top: 6px; font-size: 11px; color: #888; }
+    .site-pop a { font-weight: 600; text-decoration: none; display: inline-block; margin-top: 4px; margin-right: 10px; }
+    .site-pop a:hover { text-decoration: underline; }
     #history {
       position: absolute; top: 56px; right: 10px; bottom: 210px; z-index: 1000;
       width: 340px; max-width: calc(100% - 20px); box-sizing: border-box;
@@ -171,7 +194,10 @@
     <ul id="searchResults"></ul>
   </form>
 
-  <button id="historyBtn">📜 History of this area</button>
+  <div id="tools">
+    <button id="sitesBtn" aria-pressed="false" title="Show ancient and historic sites: Northern Ireland's official monument records, and OpenStreetMap everywhere (H)">🏛 <span class="long">Historic sites</span><span class="short">Sites</span><span id="sitesCount"></span></button>
+    <button id="historyBtn">📜 History<span class="long"> of this area</span></button>
+  </div>
   <section id="history" aria-live="polite">
     <header>
       <span>Nearby history <small style="font-weight:400;color:#888">from Wikipedia</small></span>
@@ -200,8 +226,9 @@
       <i style="background:#8aa4c8"></i>GB / England &amp; Wales
       <i style="background:#d4a03c"></i>Ireland
       <i style="background:#ddd"></i>Not available here
-      &nbsp;·&nbsp; ← → years, Q W opacity, T toggles, E swipes
+      &nbsp;·&nbsp; ← → years, Q W opacity, T toggles, E swipes, H sites
     </div>
+    <div class="legend sites-legend" id="sitesLegend" hidden>Sites:</div>
     </div></div><!-- /.more -->
 
     <!-- Kept last so it stays put when the rest of the panel expands above it. -->
@@ -522,6 +549,7 @@
       if (key === 't') toggleOpacity();
       if (key === 'q' || key === 'w') nudgeOpacity((key === 'w' ? 1 : -1) * (e.shiftKey ? 1 : 10));
       if (key === 'e' && !e.repeat) swipeToggle();
+      if (key === 'h' && !e.repeat) setSites(!sitesOn);
     });
 
     // --- E: one-second swipe between historic and modern --------------------
@@ -662,6 +690,248 @@
       });
     }
 
+    // --- Historic sites layer -------------------------------------------------
+    // Two free sources, drawn as coloured dots on a canvas (fast with thousands):
+    //  • Northern Ireland: the Department for Communities' Sites & Monuments,
+    //    Industrial Heritage and Defence Heritage records (OpenDataNI, OGL),
+    //    pre-converted to lat/long in data/ni-heritage.json by tools/build_ni.py.
+    //    Loaded only when the layer is on and the view is in Northern Ireland.
+    //  • Everywhere: OpenStreetMap features tagged historic=*, via the Overpass
+    //    API (free, no key), fetched in 0.05° cells as you move.
+    const SITE_CATS = [
+      { name: 'Prehistoric & archaeology', color: '#8e44ad' },
+      { name: 'Church & religious',        color: '#2e6fbf' },
+      { name: 'Castle & fortification',    color: '#c0392b' },
+      { name: 'Industrial & transport',    color: '#d98324' },
+      { name: '20th-century military',     color: '#4f6b2a' },
+      { name: 'Other',                     color: '#7f7f7f' },
+    ];
+    const NI_SOURCES = ['NI Sites & Monuments Record', 'NI Industrial Heritage Record', 'NI Defence Heritage Record'];
+    const NI_BOUNDS = L.latLngBounds([54.0, -8.3], [55.4, -5.3]);
+    const SITES_MIN_ZOOM = 12;   // NI records
+    const OSM_MIN_ZOOM = 13;     // OpenStreetMap (keeps Overpass queries small)
+    const SITES_MAX_DRAWN = 3000;
+
+    map.createPane('sites').style.zIndex = 450; // above the historic map, below popups
+    const sitesRenderer = L.canvas({ pane: 'sites', padding: 0.3 });
+    const sitesLayer = L.layerGroup();
+    let sitesOn = false;
+
+    $('sitesLegend').append(...SITE_CATS.map(c => {
+      const span = document.createElement('span');
+      span.innerHTML = `<i style="background:${c.color}"></i>`;
+      span.append(c.name);
+      return span;
+    }));
+
+    // Northern Ireland records: [lat, lng, source, category, name, typeIdx,
+    // periodIdx, townlandIdx, ref, note], trailing empties trimmed; strings are
+    // interned in data.strings. Bucketed into a 0.05° grid for quick lookup.
+    let niData = null, niLoading = null;
+    const CELL = 0.05;
+    const cellKey = (lat, lng) => `${Math.floor(lat / CELL)},${Math.floor(lng / CELL)}`;
+    function loadNI() {
+      niLoading ??= fetch('data/ni-heritage.json')
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then(d => {
+          const grid = new Map();
+          for (const s of d.sites) {
+            const k = cellKey(s[0], s[1]);
+            if (!grid.has(k)) grid.set(k, []);
+            grid.get(k).push(s);
+          }
+          niData = { strings: d.strings, grid };
+        })
+        .catch(err => { niLoading = null; throw err; });
+      return niLoading;
+    }
+
+    function* cellsIn(b) {
+      for (let y = Math.floor(b.getSouth() / CELL); y <= Math.floor(b.getNorth() / CELL); y++)
+        for (let x = Math.floor(b.getWest() / CELL); x <= Math.floor(b.getEast() / CELL); x++)
+          yield [y, x];
+    }
+
+    // OpenStreetMap features, cached per cell. osmCells: key -> 'loading' | 'done'.
+    const osmCells = new Map(), osmById = new Map();
+    const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+    let osmBusy = false, osmError = '';
+
+    async function loadOSM(bounds) {
+      if (osmBusy) return;
+      const missing = [...cellsIn(bounds)].filter(([y, x]) => !osmCells.has(`${y},${x}`));
+      if (!missing.length) return;
+      osmBusy = true; osmError = '';
+      missing.forEach(([y, x]) => osmCells.set(`${y},${x}`, 'loading'));
+      updateSitesCount();
+      // One query for the box around all missing cells.
+      const s = Math.min(...missing.map(c => c[0])) * CELL, n = (Math.max(...missing.map(c => c[0])) + 1) * CELL;
+      const w = Math.min(...missing.map(c => c[1])) * CELL, e = (Math.max(...missing.map(c => c[1])) + 1) * CELL;
+      const q = `[out:json][timeout:25];nwr["historic"](${s.toFixed(3)},${w.toFixed(3)},${n.toFixed(3)},${e.toFixed(3)});out center tags 4000;`;
+      let ok = false;
+      for (const url of OVERPASS) {
+        try {
+          // Public Overpass servers can take 30 s+ when busy; give up after 60 s.
+          const res = await fetch(`${url}?data=${encodeURIComponent(q)}`, { signal: AbortSignal.timeout(60000) });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          for (const item of (await res.json()).elements) {
+            const lat = item.lat ?? item.center?.lat, lon = item.lon ?? item.center?.lon;
+            const key = `${item.type}/${item.id}`;
+            // Skip ones the official NI record already shows, and repeats from overlapping queries.
+            if (lat == null || !item.tags || item.tags['ref:nismr'] || item.tags.historic === 'no' || osmById.has(key)) continue;
+            osmById.set(key, { lat, lon, type: item.type, id: item.id, tags: item.tags });
+          }
+          ok = true;
+          break;
+        } catch (err) { osmError = err.message; }
+      }
+      // On failure forget the cells, so they're retried on the next move.
+      missing.forEach(([y, x]) => ok ? osmCells.set(`${y},${x}`, 'done') : osmCells.delete(`${y},${x}`));
+      osmBusy = false;
+      // After success, refresh again in case the view moved while this loaded
+      // (just redraw after failure, or it would retry in a tight loop).
+      if (sitesOn) ok ? refreshSites() : drawSites();
+    }
+
+    const OSM_CAT = [
+      [0, /^(archaeological_site|tumulus|megalith|standing_stone|stone|rune_stone|ogham_stone|cairn|stone_circle|hillfort_?|roman_road)$/],
+      [1, /^(church|chapel|monastery|abbey|priory|wayside_cross|wayside_shrine|high_cross|cross|holy_well|tomb|grave|cemetery|cathedral|round_tower)$/],
+      [2, /^(castle|fort|fortification|city_gate|citywalls|battlefield|tower|manor_house_fortified|motte|ringfort|bawn|tower_house)$/],
+      [3, /^(mine|mine_shaft|mine_adit|mill|watermill|windmill|railway|railway_station|bridge|kiln|lime_kiln|milestone|canal|aqueduct|lighthouse|wreck|industrial|ice_house|well|pump|boundary_stone|crane|locomotive|ship|vehicle)$/],
+      [4, /^(bunker|pillbox|aircraft|tank|cannon|military|anti_aircraft|gun_emplacement)$/],
+    ];
+    function osmCategory(t) {
+      for (const [cat, re] of OSM_CAT) if (re.test(t.historic)) return cat;
+      if (/^(hillfort|motte)/.test(t.fortification_type || '')) return 2;
+      if (t.archaeological_site || t.megalith_type) return 0;
+      return 5;
+    }
+    const pretty = s => (s || '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+
+    function el(tag, cls, text) {
+      const e = document.createElement(tag);
+      if (cls) e.className = cls;
+      if (text) e.textContent = text;
+      return e;
+    }
+    function link(label, href) {
+      return Object.assign(el('a', '', label), { href, target: '_blank', rel: 'noopener' });
+    }
+
+    // Popups are built on click with textContent, so record text can't inject HTML.
+    function niPopup(s) {
+      const S = niData.strings, [lat, lng, src, , name, ti, pi, tdi, ref, note] = s;
+      const type = S[ti] || '', per = S[pi] || '', td = S[tdi] || '';
+      const box = el('div', 'site-pop');
+      box.append(el('div', 't', name || type));
+      if (name && type) box.append(el('div', 'k', type));
+      if (per) box.append(el('div', name ? 'm' : 'k', per));
+      if (td) box.append(el('div', 'm', `Townland: ${td}`));
+      if (note) box.append(el('div', 'n', note));
+      box.append(el('div', 'src', `${NI_SOURCES[src]}${ref ? ' · ' + ref : ''}`));
+      return box;
+    }
+    function osmPopup(o) {
+      const t = o.tags, box = el('div', 'site-pop');
+      const kind = pretty(t[`${t.historic}:type`] || t.archaeological_site || t.memorial || t.historic);
+      box.append(el('div', 't', t.name || t['name:en'] || kind));
+      if (t.name || t['name:en']) box.append(el('div', 'k', kind));
+      const when = t.start_date || t['historic:period'] || t.historic_period || t['construction_date'];
+      if (when) box.append(el('div', 'm', pretty(when)));
+      const text = t.description || t.inscription;
+      if (text) box.append(el('div', 'n', text.length > 240 ? text.slice(0, 237) + '…' : text));
+      const links = el('div');
+      if (t.wikipedia) {
+        const [lang, title] = t.wikipedia.includes(':') ? t.wikipedia.split(/:(.*)/) : ['en', t.wikipedia];
+        links.append(link('Wikipedia →', `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`));
+      }
+      if (/^https?:\/\//.test(t.website || '')) links.append(link('Website →', t.website));
+      links.append(link('OpenStreetMap →', `https://www.openstreetmap.org/${o.type}/${o.id}`));
+      box.append(links);
+      box.append(el('div', 'src', 'OpenStreetMap contributors (ODbL)'));
+      return box;
+    }
+
+    function dot(lat, lng, cat, popup, title) {
+      const m = L.circleMarker([lat, lng], {
+        renderer: sitesRenderer, radius: dotRadius,
+        color: '#fff', weight: 1.5, fillColor: SITE_CATS[cat].color, fillOpacity: 0.95,
+      });
+      // Auto-pan keeps the popup clear of the top-right buttons and the bottom bar.
+      m.bindPopup(popup, { maxWidth: 280, autoPanPaddingTopLeft: [10, 110], autoPanPaddingBottomRight: [10, 100] });
+      if (title) m.bindTooltip(title, { direction: 'top', offset: [0, -5] });
+      return m;
+    }
+
+    // Dots on the map, keyed by their record, so a redraw only adds and removes
+    // what changed (an open popup survives the map panning to show it).
+    const drawn = new Map();
+    let sitesNote = '', dotRadius = 5;
+    function drawSites() {
+      sitesNote = '';
+      const zoom = map.getZoom();
+      const b = map.getBounds().pad(0.15);
+      const wanted = new Map(); // record -> function making its dot
+
+      if (zoom >= SITES_MIN_ZOOM && niData && NI_BOUNDS.intersects(b)) {
+        for (const [y, x] of cellsIn(b)) {
+          for (const s of niData.grid.get(`${y},${x}`) || []) {
+            if (b.contains([s[0], s[1]]))
+              wanted.set(s, () => dot(s[0], s[1], s[3], () => niPopup(s), s[4] || niData.strings[s[5]]));
+          }
+        }
+      }
+      if (zoom >= OSM_MIN_ZOOM) {
+        for (const o of osmById.values()) {
+          if (b.contains([o.lat, o.lon])) {
+            const t = o.tags;
+            wanted.set(o, () => dot(o.lat, o.lon, osmCategory(t), () => osmPopup(o), t.name || t['name:en'] || pretty(t.historic)));
+          }
+        }
+      }
+      if (zoom < SITES_MIN_ZOOM || wanted.size > SITES_MAX_DRAWN) { sitesNote = 'zoom in'; wanted.clear(); }
+
+      for (const [rec, m] of drawn) if (!wanted.has(rec)) { sitesLayer.removeLayer(m); drawn.delete(rec); }
+      const r = zoom >= 16 ? 6.5 : 5;
+      if (r !== dotRadius) { dotRadius = r; drawn.forEach(m => m.setRadius(r)); }
+      for (const [rec, make] of wanted) if (!drawn.has(rec)) drawn.set(rec, make().addTo(sitesLayer));
+      updateSitesCount();
+    }
+
+    const SITES_TITLE = $('sitesBtn').title;
+    function updateSitesCount() {
+      if (!sitesOn) { $('sitesCount').textContent = ''; return; }
+      const loading = (niLoading && !niData) || osmBusy;
+      $('sitesCount').textContent = sitesNote || (loading ? `${drawn.size}…` : `${drawn.size}${osmError ? ' ⚠' : ''}`);
+      $('sitesBtn').title = osmError
+        ? `OpenStreetMap sites unavailable right now (${osmError}). Northern Ireland records are still shown.`
+        : SITES_TITLE;
+    }
+
+    function refreshSites() {
+      if (!sitesOn) return;
+      const b = map.getBounds();
+      if (map.getZoom() >= SITES_MIN_ZOOM && NI_BOUNDS.intersects(b) && !niData) {
+        loadNI().then(() => sitesOn && drawSites(), err => { sitesNote = 'NI data failed'; console.error(err); updateSitesCount(); });
+      }
+      if (map.getZoom() >= OSM_MIN_ZOOM) loadOSM(b);
+      drawSites();
+    }
+
+    function setSites(on) {
+      sitesOn = on;
+      $('sitesBtn').setAttribute('aria-pressed', on);
+      $('sitesLegend').hidden = !on;
+      if (on) { sitesLayer.addTo(map); refreshSites(); }
+      else { map.removeLayer(sitesLayer); sitesLayer.clearLayers(); drawn.clear(); updateSitesCount(); }
+      try { localStorage.setItem('sites', on ? '1' : '0'); } catch {}
+    }
+    $('sitesBtn').addEventListener('click', () => setSites(!sitesOn));
+    let sitesTimer;
+    map.on('moveend', () => { clearTimeout(sitesTimer); sitesTimer = setTimeout(refreshSites, 250); });
+    map.attributionControl.addAttribution(
+      'Sites: <a href="https://www.opendatani.gov.uk/">DfC Historic Environment Division</a> (OGL)');
+
     // --- Double-click the map: open this spot in Google Maps -----------------
     // (Double-click zoom is turned off in the map options so this can use it.)
     // Uses Google's documented Maps URLs (no key needed).
@@ -739,6 +1009,7 @@
     $('historyBtn').addEventListener('click', loadHistory);
     $('historyClose').addEventListener('click', () => { panel.classList.remove('open'); historyLayer.clearLayers(); });
 
+    try { if (localStorage.getItem('sites') === '1') setSites(true); } catch {}
     show(chosen);     // start on the NI OS Six Inch 1st edition
     updateForView();  // then check what covers the starting view
   </script>

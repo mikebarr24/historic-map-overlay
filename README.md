@@ -10,6 +10,9 @@ A single-page Leaflet map that overlays georeferenced historic maps from the
 - As you pan or zoom, maps that don't cover the view are greyed out, and the overlay switches to the nearest-year map that does (and back to your pick when it covers the view again)
 - Fade the historic map in and out with the opacity slider, or flip fully between historic and modern with the toggle button (or the T key); Q / W keys lower / raise opacity by 10% (Shift for 1%)
 - Press "History of this area" to list nearby historic places from Wikipedia (free, no key), with numbered pins on the map
+- Press "Historic sites" (or H) for colour-coded dots on ancient and historic sites (raths, standing stones, churches, castles, mills, WWII sites…); click one for details. Zoom in to level 12+ to see them:
+  - **Northern Ireland:** about 38,000 official records from the Department for Communities: the Sites & Monuments Record, Industrial Heritage Record and Defence Heritage Record (OpenDataNI, Open Government Licence). They're stored in `data/ni-heritage.json`; rebuild it with `tools/build_ni.py` (see the top of that file)
+  - **Everywhere:** OpenStreetMap features tagged `historic=*`, from the free Overpass API (zoom 13+). The public servers can be slow, taking 30+ seconds when busy; the button shows ⚠ if they're unavailable
 - Double-click anywhere on the map to open that exact spot in Google Maps (map, satellite or Street View)
 - Search for a place in the UK or Ireland (top-left) and fly straight there (OpenStreetMap Nominatim, free, no key)
 - Press E for a one-second swipe that wipes the historic map away; press E again to swipe it back
