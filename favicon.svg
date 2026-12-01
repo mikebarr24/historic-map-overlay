@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Folded parchment map: three panels, middle one shaded -->
+  <path d="M4 14 L22 8 L42 14 L60 8 L60 52 L42 58 L22 52 L4 58 Z" fill="#f1dfb4" stroke="#7a4b1e" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M22 8 L42 14 L42 58 L22 52 Z" fill="#e2c78c"/>
+  <path d="M22 8 V52 M42 14 V58" stroke="#7a4b1e" stroke-width="2"/>
+  <!-- Coastline / contour -->
+  <path d="M8 44 C14 38 18 46 26 40 S38 30 44 36 S54 30 57 26" fill="none" stroke="#8aa4c8" stroke-width="3" stroke-linecap="round"/>
+  <!-- Location pin -->
+  <path d="M32 40 C24 30 22 26 22 22 A10 10 0 0 1 42 22 C42 26 40 30 32 40 Z" fill="#c0392b" stroke="#7a1f16" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="32" cy="22" r="3.6" fill="#f1dfb4"/>
+</svg>
