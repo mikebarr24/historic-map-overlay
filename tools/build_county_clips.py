@@ -6,10 +6,16 @@ on past the county edge as opaque blank paper. Where two counties meet (say
 Antrim and Down at Belfast), whichever tileset is drawn on top hides the other
 under its margin. The page clips each county's tiles to the shape built here.
 
-A shape is the county itself, plus the sea within BUFFER_KM (10 km) of it, so coastal
-detail (sandbanks, soundings, quays) isn't cut off. Where two counties' sea
-margins overlap (Belfast Lough, Carlingford Lough...) the water goes to
-whichever county is nearer.
+Each county gets two shapes:
+  main: the county itself, plus the sea within BUFFER_KM (10 km) of it, so
+        coastal detail (sandbanks, soundings, quays) isn't cut off. Where two
+        counties' sea margins overlap (Belfast Lough, Carlingford Lough...)
+        the water goes to whichever county is nearer.
+  fill: the county and everything within BUFFER_KM of it, roughly. The page
+        draws it in a layer underneath every county's main shape, to fill
+        water where the nearer county's sheets stop short but its
+        neighbour's carry on. Land is always covered by a main shape on top,
+        so this can be crude.
 
 County outlines come from OpenStreetMap via Nominatim (ODbL). Needs shapely:
 
@@ -88,16 +94,19 @@ def main():
 
     all_land = unary_union(list(land.values()))
     clips = {}
-    for name, g in land.items():
-        # Sea near this county (never a neighbour's land), plus the county itself.
-        sea = unary_union(nearest[name]).intersection(g.buffer(BUFFER_KM)).difference(all_land)
-        region = sea.union(g)
-        region = region.simplify(SIMPLIFY_M / 1000)
+    def rings(region, simplify_m=SIMPLIFY_M):
+        region = region.simplify(simplify_m / 1000)
         region = scale(region, 1 / KX, 1 / KY, origin=(0, 0))
         region = set_precision(region, 1e-5)
         polys = [p for p in getattr(region, 'geoms', [region]) if isinstance(p, Polygon) and p.area > 1e-7]
-        clips[name] = [[[list(c) for c in ring.coords[:-1]] for ring in [p.exterior, *p.interiors]] for p in polys]
-        print(f'{name:12} {sum(len(r) for p in clips[name] for r in p)} points', file=sys.stderr)
+        return [[[list(c) for c in ring.coords[:-1]] for ring in [p.exterior, *p.interiors]] for p in polys]
+    for name, g in land.items():
+        # Sea near this county (never a neighbour's land).
+        sea = g.buffer(BUFFER_KM).difference(all_land)
+        clips[name] = {'main': rings(unary_union(nearest[name]).intersection(sea).union(g)),
+                       'fill': rings(g.buffer(BUFFER_KM, quad_segs=4), 300)}
+        n = {k: sum(len(r) for p in v for r in p) for k, v in clips[name].items()}
+        print(f'{name:12} {n["main"]} + {n["fill"]} points', file=sys.stderr)
 
     with open(out, 'w') as f:
         f.write('{\n' + ',\n'.join(f'"{k}":{json.dumps(v, separators=(",", ":"))}' for k, v in clips.items()) + '\n}\n')
