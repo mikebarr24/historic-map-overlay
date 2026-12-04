@@ -323,9 +323,10 @@
     ].sort((a, b) => a.start - b.start);
 
     // OS six-inch maps of Ireland are published one tileset per county. Each
-    // gets its bounding box, so Leaflet only requests tiles inside that county.
+    // gets its bounding box, so Leaflet only requests tiles inside that county,
+    // and is clipped to the county's outline (see ClippedTileLayer below).
     function irishCounties(suffix) {
-      return Object.entries(IRISH_COUNTIES).map(([c, bounds]) => ({ url: `${S3}/os/${c}${suffix}/{z}/{x}/{y}.png`, bounds }));
+      return Object.entries(IRISH_COUNTIES).map(([c, bounds]) => ({ url: `${S3}/os/${c}${suffix}/{z}/{x}/{y}.png`, bounds, clip: c }));
     }
     // Every map as a list of { url, bounds? } tilesets.
     const tilesetsOf = m => (m.urls || [m.url]).map(t => typeof t === 'string' ? { url: t } : t);
@@ -477,6 +478,80 @@
       $('next').disabled = !available.slice(index + 1).some(Boolean);
     }
 
+    // --- Clipping the Irish county tilesets ----------------------------------
+    // Each county's six-inch sheets run past the county edge as opaque blank
+    // paper, so where two counties meet, the one drawn on top would hide its
+    // neighbour. Every tile is clipped (CSS clip-path) to its county's shape
+    // from data/irish-county-clips.json: the county plus a few km of sea, built
+    // by tools/build_county_clips.py. Tiles wait, hidden, until it has loaded.
+    let countyClips = null, countyClipsLoading = null;
+    const awaitingClip = new Set();
+    function loadCountyClips() {
+      countyClipsLoading ??= fetch('data/irish-county-clips.json')
+        .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+        .then(d => {
+          // Flatten each county's polygons into rings, each with a lat/lng box
+          // so tiles can skip rings nowhere near them.
+          countyClips = {};
+          for (const [c, polys] of Object.entries(d)) {
+            countyClips[c] = polys.flat().map(ring => {
+              const lngs = ring.map(p => p[0]), lats = ring.map(p => p[1]);
+              return { ring, box: L.latLngBounds([Math.min(...lats), Math.min(...lngs)], [Math.max(...lats), Math.max(...lngs)]) };
+            });
+          }
+        })
+        .catch(e => { console.warn('County outlines unavailable, showing unclipped tiles', e); countyClips = {}; })
+        .finally(() => { awaitingClip.forEach(f => f()); awaitingClip.clear(); });
+    }
+
+    // Sutherland–Hodgman: clip a ring of points to the box [x0, y0, x1, y1].
+    // Keeps clip paths short: a tile only carries the stretch of border it shows.
+    function clipRing(pts, [x0, y0, x1, y1]) {
+      const edges = [[p => p.x >= x0, (a, b) => L.point(x0, a.y + (b.y - a.y) * (x0 - a.x) / (b.x - a.x))],
+                     [p => p.x <= x1, (a, b) => L.point(x1, a.y + (b.y - a.y) * (x1 - a.x) / (b.x - a.x))],
+                     [p => p.y >= y0, (a, b) => L.point(a.x + (b.x - a.x) * (y0 - a.y) / (b.y - a.y), y0)],
+                     [p => p.y <= y1, (a, b) => L.point(a.x + (b.x - a.x) * (y1 - a.y) / (b.y - a.y), y1)]];
+      for (const [inside, cut] of edges) {
+        const out = [];
+        pts.forEach((b, i) => {
+          const a = pts[(i + pts.length - 1) % pts.length];
+          if (inside(b)) { if (!inside(a)) out.push(cut(a, b)); out.push(b); }
+          else if (inside(a)) out.push(cut(a, b));
+        });
+        if (!(pts = out).length) break;
+      }
+      return pts;
+    }
+
+    const ClippedTileLayer = L.TileLayer.extend({
+      createTile(coords, done) {
+        const tile = L.TileLayer.prototype.createTile.call(this, coords, done);
+        if (!this.options.clip) return tile;
+        const apply = () => {
+          const rings = countyClips[this.options.clip];
+          if (rings?.length) tile.style.clipPath = tile.style.webkitClipPath = this._clipPath(rings, coords);
+          tile.style.visibility = '';
+        };
+        if (countyClips) apply();
+        else { tile.style.visibility = 'hidden'; awaitingClip.add(apply); loadCountyClips(); }
+        return tile;
+      },
+      _clipPath(rings, coords) {
+        const size = this.getTileSize(), origin = coords.scaleBy(size), m = 2, z = coords.z;
+        const tileBox = L.latLngBounds(this._map.unproject(origin.subtract([m, m]), z),
+                                       this._map.unproject(origin.add(size).add([m, m]), z));
+        let d = '';
+        for (const { ring, box } of rings) {
+          if (!box.intersects(tileBox)) continue;
+          const pts = clipRing(ring.map(([lng, lat]) => this._map.project([lat, lng], z).subtract(origin)),
+                               [-m, -m, size.x + m, size.y + m]);
+          if (pts.length > 2) d += 'M' + pts.map(p => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join('L') + 'Z';
+        }
+        // Nothing left: the tile lies wholly outside the county's shape.
+        return d ? `path(evenodd, "${d}")` : 'inset(50%)';
+      }
+    });
+
     function show(i, notice = '') {
       $('notice').textContent = notice;
       if (i < 0) {
@@ -495,8 +570,9 @@
 
       // One tile layer per tileset (one per county for the Irish six-inch maps),
       // grouped. Bounds stop Leaflet requesting tiles outside each county.
-      const next = L.layerGroup(tilesetsOf(m).map(t => L.tileLayer(t.url, {
+      const next = L.layerGroup(tilesetsOf(m).map(t => new ClippedTileLayer(t.url, {
         pane: 'historic',  // own pane, above the base map, clipped by the swipe
+        clip: t.clip,      // county shape to clip to (Irish six-inch maps only)
         bounds: t.bounds && L.latLngBounds([t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]),
         maxZoom: 19,
         minNativeZoom: m.minNativeZoom,

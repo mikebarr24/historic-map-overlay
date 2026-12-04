@@ -21,6 +21,10 @@ A single-page Leaflet map that overlays georeferenced historic maps from the
 
 Covers Scotland, England & Wales, Great Britain and Ireland, including OS six-inch maps of all 32 Irish counties (three editions, 1830s–1915).
 
+NLS publishes the Irish six-inch maps one tileset per county, and each runs past the county edge as blank paper. So
+neighbouring counties don't cover each other, every county's tiles are clipped to its outline (plus 10 km of sea),
+stored in `data/irish-county-clips.json`. Rebuild it with `tools/build_county_clips.py` (outlines from OpenStreetMap; see the top of that file).
+
 Tile layers come from the NLS [georeferenced layers list](https://maps.nls.uk/guides/georeferencing/layers-list/)
 and, for Ireland, from the layer definitions of the [Georeferenced Maps viewer](https://maps.nls.uk/geo/explore/)
 (CC-BY, attribute the National Library of Scotland). Check the NLS copyright page before commercial use.
